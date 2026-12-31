@@ -33,6 +33,12 @@ module.exports.run = async function ({ api, event, args }) {
   const { threadID, messageID, messageReply } = event;
   const send = (t) => api.sendMessage(t, threadID, messageID);
 
+  // শুধু কনফিগে থাকা বট অ্যাডমিন (ADMINBOT) চালাতে পারবে
+  const admins = ((global.config && global.config.ADMINBOT) || []).map(String);
+  if (!admins.includes(String(event.senderID))) {
+    return send("⛔ এই কমান্ড শুধু বট অ্যাডমিন চালাতে পারবে।");
+  }
+
   // ক্রেডিট লক: ক্রেডিট বদলানো হলে কমান্ড বন্ধ
   if (!creditOk(module.exports.config.credits)) {
     return send(
