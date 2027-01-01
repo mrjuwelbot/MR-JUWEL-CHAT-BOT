@@ -1,58 +1,58 @@
 module.exports.config = {
-	name: "setprefix",
-	version: "1.0.1",
-	hasPermssion: 2,
-	credits: "𝐂𝐘𝐁𝐄𝐑 ☢️_𖣘 -𝐁𝐎𝐓 ⚠️ 𝑻𝑬𝑨𝑴_ ☢️",
-	description: "Reset group prefix",
-	commandCategory: "Group",
-	usages: "[prefix/reset]",
-	cooldowns: 5
+  name: "setprefix",
+  version: "2.0.0",
+  hasPermssion: 2,
+  credits: "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐",
+  description: "বটের প্রিফিক্স বদলায় (config.json)",
+  commandCategory: "system",
+  usages: "setprefix <চিহ্ন> | setprefix status | setprefix help",
+  cooldowns: 5
 };
 
-module.exports.languages ={
-	"vi": {
-		"successChange": "Đã chuyển đổi prefix của nhóm thành: %1",
-		"missingInput": "Phần prefix cần đặt không được để trống",
-		"resetPrefix": "Đã reset prefix về mặc định: %1",
-		"confirmChange": "Bạn có chắc bạn muốn đổi prefix của nhóm thành: %1"
-	},
-	"en": {
-		"successChange": "Changed prefix into: %1",
-		"missingInput": "Prefix have not to be blank",
-		"resetPrefix": "Reset prefix to: %1",
-		"confirmChange": "Are you sure that you want to change prefix into: %1"
-	}
-}
+module.exports.run = async function ({ api, event, args, Threads }) {
+  const fs = require("fs");
+  const path = require("path");
+  const { threadID, messageID, senderID } = event;
+  const credit = module.exports.config.credits;
+  const send = (title, lines) => api.sendMessage(
+    `╭───〔 ${title} 〕───⟡\n${lines.map(l => "│ " + l).join("\n")}\n╰───────────────⟡\n👑 ${credit}`,
+    threadID, messageID
+  );
 
-module.exports.handleReaction = async function({ api, event, Threads, handleReaction, getText }) {
-	try {
-		if (event.userID != handleReaction.author) return;
-		const { threadID, messageID } = event;
-		var data = (await Threads.getData(String(threadID))).data || {};
-		data["PREFIX"] = handleReaction.PREFIX;
-		await Threads.setData(threadID, { data });
-		await global.data.threadData.set(String(threadID), data);
-		api.unsendMessage(handleReaction.messageID);
-		return api.sendMessage(getText("successChange", handleReaction.PREFIX), threadID, messageID);
-	} catch (e) { return console.log(e) }
-}
+  // শুধু config.json-এর বট অ্যাডমিন ও ডেভেলপার
+  const admins = [...(global.config.ADMINBOT || []), ...(global.config.DEVELOPER || [])].map(String);
+  if (!admins.includes(String(senderID))) return send("⛔ PREFIX", ["শুধু বট অ্যাডমিন চালাতে পারবে।"]);
 
-module.exports.run = async ({ api, event, args, Threads , getText }) => {
-	if (typeof args[0] == "undefined") return api.sendMessage(getText("missingInput"), event.threadID, event.messageID);
-	let prefix = args[0].trim();
-	if (!prefix) return api.sendMessage(getText("missingInput"), event.threadID, event.messageID);
-	if (prefix == "reset") {
-		var data = (await Threads.getData(event.threadID)).data || {};
-		data["PREFIX"] = global.config.PREFIX;
-		await Threads.setData(event.threadID, { data });
-		await global.data.threadData.set(String(event.threadID), data);
-		return api.sendMessage(getText("resetPrefix", global.config.PREFIX), event.threadID, event.messageID);
-	} else return api.sendMessage(getText("confirmChange", prefix), event.threadID, (error, info) => {
-		global.client.handleReaction.push({
-			name: "setprefix",
-			messageID: info.messageID,
-			author: event.senderID,
-			PREFIX: prefix
-		})
-	})
-}
+  const next = String(args[0] || "");
+  const old = global.config.PREFIX;
+
+  if (!next || next === "help") return send("📖 SETPREFIX HELP", [
+    `➤ ${old}setprefix !  (নতুন প্রিফিক্স)`,
+    `➤ ${old}setprefix status  (এখনকার প্রিফিক্স)`
+  ]);
+  if (next === "status") return send("🔣 PREFIX", ["এখনকার প্রিফিক্স: " + old]);
+  if (next === old) return send("ℹ️ PREFIX", [next + " প্রিফিক্সটা আগে থেকেই সেট আছে।"]);
+  if (args.length > 1 || next.length > 3 || /[\p{L}\p{N}]/u.test(next)) {
+    return send("⚠️ PREFIX", ["১-৩টা চিহ্ন দিন, যেমন ! . * $", "অক্ষর বা সংখ্যা দেওয়া যাবে না।"]);
+  }
+
+  try {
+    const file = path.join(__dirname, "..", "..", "config.json");
+    const raw = fs.readFileSync(file, "utf8");
+    const re = /("PREFIX"\s*:\s*)"(?:[^"\\]|\\.)*"/;
+    if (!re.test(raw)) return send("❌ PREFIX", ['config.json-এ "PREFIX" পাওয়া যায়নি।']);
+    fs.writeFileSync(file, raw.replace(re, (m, key) => key + JSON.stringify(next)));
+    global.config.PREFIX = next;
+
+    // যেসব গ্রুপে পুরোনো প্রিফিক্স সেভ আছে, সেগুলোও আপডেট হবে
+    for (const [tid, data] of global.data.threadData || []) {
+      if (!data || data.PREFIX !== old) continue;
+      data.PREFIX = next;
+      await Threads.setData(tid, { data });
+    }
+    return send("✅ PREFIX CHANGED", ["পুরোনো: " + old, "নতুন: " + next, `উদাহরণ: ${next}help`]);
+  } catch (e) {
+    console.log("[setprefix]", e);
+    return send("❌ PREFIX", ["বদলানো গেল না, কনসোল দেখুন।"]);
+  }
+};
